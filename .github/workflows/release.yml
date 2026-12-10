@@ -1,89 +1,55 @@
-name: Release Build
+name: Build and Release Rust
 
 on:
   push:
     tags:
-      - 'v*'  # Triggers on version tags like v1.0.0
+      - 'v*'
+
+permissions:
+  contents: write
 
 jobs:
-  build:
-    name: Build and Release
-    runs-on: ubuntu-latest
-    
+  build-release:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            artifact_name: app-linux
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            artifact_name: app-windows.exe
+
+    runs-on: ${{ matrix.os }}
+
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-    
-    - name: Setup .NET
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: '10.0.x'
-    
-    - name: Build Windows x64
-      run: |
-        dotnet publish -c Release -r win-x64 --self-contained \
-          -p:PublishSingleFile=true \
-          -p:IncludeNativeLibrariesForSelfExtract=true \
-          -o ./publish/win-x64
-    
-    - name: Build Linux x64
-      run: |
-        dotnet publish -c Release -r linux-x64 --self-contained \
-          -p:PublishSingleFile=true \
-          -p:IncludeNativeLibrariesForSelfExtract=true \
-          -o ./publish/linux-x64
-    
-    - name: Build macOS x64
-      run: |
-        dotnet publish -c Release -r osx-x64 --self-contained \
-          -p:PublishSingleFile=true \
-          -p:IncludeNativeLibrariesForSelfExtract=true \
-          -o ./publish/osx-x64
-    
-    - name: Package Windows build
-      run: |
-        cd ./publish/win-x64
-        zip -r ../../SvenScope-${{ github.ref_name }}-win-x64.zip SvenScope.exe
-        cd ../..
-    
-    - name: Package Linux build
-      run: |
-        cd ./publish/linux-x64
-        tar -czf ../../SvenScope-${{ github.ref_name }}-linux-x64.tar.gz SvenScope
-        cd ../..
-    
-    - name: Package macOS build
-      run: |
-        cd ./publish/osx-x64
-        tar -czf ../../SvenScope-${{ github.ref_name }}-osx-x64.tar.gz SvenScope
-        cd ../..
-    
-    - name: Create Release
-      uses: softprops/action-gh-release@v1
-      with:
-        files: |
-          SvenScope-${{ github.ref_name }}-win-x64.zip
-          SvenScope-${{ github.ref_name }}-linux-x64.tar.gz
-          SvenScope-${{ github.ref_name }}-osx-x64.tar.gz
-        body: |
-          ## SvenScope ${{ github.ref_name }}
-          
-          ### Downloads
-          - **Windows**: `SvenScope-${{ github.ref_name }}-win-x64.zip`
-          - **Linux**: `SvenScope-${{ github.ref_name }}-linux-x64.tar.gz`
-          - **macOS**: `SvenScope-${{ github.ref_name }}-osx-x64.tar.gz`
-          
-          ### Installation
-          1. Download the appropriate file for your platform
-          2. Extract the archive
-          3. Run the executable
-          
-          ### Requirements
-          - .NET 10.0 Runtime (included in builds)
-          - Network access to game servers
-          
-          See [README.md](README.md) for full documentation.
-        draft: false
-        prerelease: false
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build release binary
+        run: cargo build --release --target ${{ matrix.target }}
+
+      - name: Prepare artifact
+        shell: bash
+        run: |
+          BIN_NAME="${CARGO_PKG_NAME:-app}"
+          if [[ "${{ matrix.os }}" == "windows-latest" ]]; then
+            cp "target/${{ matrix.target }}/release/${BIN_NAME}.exe" "${{ matrix.artifact_name }}"
+          else
+            cp "target/${{ matrix.target }}/release/${BIN_NAME}" "${{ matrix.artifact_name }}"
+          fi
+
+      - name: Upload to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ matrix.artifact_name }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
