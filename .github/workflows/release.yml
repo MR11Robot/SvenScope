@@ -17,10 +17,10 @@ jobs:
         include:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
-            artifact_name: app-linux
+            artifact_name: SvenScope-linux
           - os: windows-latest
             target: x86_64-pc-windows-msvc
-            artifact_name: app-windows.exe
+            artifact_name: SvenScope-windows.exe
 
     runs-on: ${{ matrix.os }}
 
