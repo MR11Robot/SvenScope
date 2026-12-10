@@ -3,10 +3,10 @@ use std::error::Error;
 use std::fs;
 use std::io::{self, Write};
 use std::net::UdpSocket;
+use std::path::PathBuf;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-const SERVERS_FILE: &str = "servers.json";
 const TIMEOUT: Duration = Duration::from_secs(3);
 const DOUBLE_LINE: &str = "═══════════════════════════════════════";
 const SINGLE_LINE: &str = "───────────────────────────────────────";
@@ -82,18 +82,31 @@ impl<'a> Reader<'a> {
 
 // ---------- storage ----------
 
+// Stored in the user data folder so it is always writable,
+// no matter where the exe is launched from.
+fn servers_path() -> PathBuf {
+    let base = std::env::var_os("APPDATA")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
+    let dir = base.join("SvenScope");
+    let _ = fs::create_dir_all(&dir);
+    dir.join("servers.json")
+}
+
 fn load_servers() -> Vec<ServerInfo> {
-    fs::read_to_string(SERVERS_FILE)
+    fs::read_to_string(servers_path())
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default()
 }
 
 fn save_servers(servers: &[ServerInfo]) {
+    let path = servers_path();
     match serde_json::to_string_pretty(servers) {
         Ok(json) => {
-            if let Err(e) = fs::write(SERVERS_FILE, json) {
-                println!("\n  [X] Failed to save servers: {e}");
+            if let Err(e) = fs::write(&path, json) {
+                println!("\n  [X] Failed to save servers to {}: {e}", path.display());
             }
         }
         Err(e) => println!("\n  [X] Failed to serialize servers: {e}"),
