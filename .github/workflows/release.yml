@@ -43,11 +43,13 @@ jobs:
       - name: Prepare artifact
         shell: bash
         run: |
-          BIN_NAME="${CARGO_PKG_NAME:-app}"
+          OUT_DIR="target/${{ matrix.target }}/release"
           if [[ "${{ matrix.os }}" == "windows-latest" ]]; then
-            cp "target/${{ matrix.target }}/release/${BIN_NAME}.exe" "${{ matrix.artifact_name }}"
+            EXE_PATH=$(find "$OUT_DIR" -maxdepth 1 -type f -name "*.exe" | head -n 1)
+            cp "$EXE_PATH" "${{ matrix.artifact_name }}"
           else
-            cp "target/${{ matrix.target }}/release/${BIN_NAME}" "${{ matrix.artifact_name }}"
+            BIN_PATH=$(find "$OUT_DIR" -maxdepth 1 -type f -executable | head -n 1)
+            cp "$BIN_PATH" "${{ matrix.artifact_name }}"
           fi
 
       - name: Upload to GitHub Release
